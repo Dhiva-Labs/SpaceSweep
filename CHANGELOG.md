@@ -5,6 +5,18 @@ All notable changes to SpaceSweep are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Deleted files now go to the trash, and can be put back with **Undo**: Android's
+  own trash on Android 11 and newer, the desktop trash on Linux. Android 10 and
+  older have no trash; the app says that deleting is final there.
+- Nothing is ticked by itself any more, neither duplicates nor junk. The menu
+  can still select all copies but one.
+
+### Fixed
+
+- A file waiting in Android's trash no longer counts as a copy of a duplicate.
+
 ### Added
 
 - Linux packages for other distributions, for x86-64 and ARM64, built from

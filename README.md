@@ -3,7 +3,7 @@
 [![ARM64 builds](https://github.com/Dhiva-Labs/SpaceSweep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Dhiva-Labs/SpaceSweep/actions/workflows/ci.yml)
 ![Linux x64 | arm64](https://img.shields.io/badge/Linux-x64%20%7C%20arm64-informational?logo=linux&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-informational?logo=android&logoColor=white)
-![Linux: tarball | rpm | Arch | AppImage | Flatpak | Snap](https://img.shields.io/badge/Linux-tarball%20%7C%20rpm%20%7C%20Arch%20%7C%20AppImage%20%7C%20Flatpak%20%7C%20Snap-informational?logo=linux&logoColor=white)
+![Linux: tarball | rpm | Arch | AppImage | Flatpak](https://img.shields.io/badge/Linux-tarball%20%7C%20rpm%20%7C%20Arch%20%7C%20AppImage%20%7C%20Flatpak-informational?logo=linux&logoColor=white)
 
 **Free up space on your Android phone or Linux desktop.** Find duplicate files, clear app caches,
 sweep away junk and spot the files eating your storage — all on-device, no ads,
@@ -36,8 +36,9 @@ bundled in `assets/fonts`, so the app still needs no internet access).
   candidates are hashed in full. Most files are never read completely.
 - Groups are sorted by how much space they'd free, with image thumbnails and
   filters for images, videos, audio, documents and archives.
-- One copy is pre-marked **Keep** — the oldest by default, or the newest, or
-  the shortest path.
+- Nothing is ticked for you. Tick copies yourself, or use the menu to select
+  all but the oldest, the newest or the shortest path. The last copy can't be
+  ticked.
 - Ignores files below a size you choose (1 KB – 1 MB) and, unless you opt in,
   hidden folders.
 
@@ -53,30 +54,27 @@ bundled in `assets/fonts`, so the app still needs no internet access).
   SpaceSweep shows how much you freed.
 
 ### Junk files
-| Category | What | Pre-selected |
-|---|---|---|
-| Thumbnail caches | `.thumbnails` folders galleries rebuild on demand | yes |
-| Installer files | `.apk/.apks/.xapk/.apkm`, with app name and version | only if that version (or newer) is installed |
-| Temporary & log files | `.tmp`, `.part`, `.crdownload`, `~$` lock files, `.log` — **older than a day** | yes |
-| Media in the trash | `.trashed-*` files waiting in the system trash | no |
-| Empty folders | folders with nothing inside | yes |
+| Category | What |
+|---|---|
+| Thumbnail caches | `.thumbnails` folders galleries rebuild on demand |
+| Installer files | `.apk/.apks/.xapk/.apkm`, with app name and version |
+| Temporary & log files | `.tmp`, `.part`, `.crdownload`, `~$` lock files, `.log` — **older than a day** |
+| Files in the trash | `.trashed-*` files waiting in the system trash, also those SpaceSweep moved there |
+| Empty folders | folders with nothing inside |
+
+Nothing is ticked for you here either.
 
 ### Large files
 The biggest files over 10 / 50 / 100 / 500 MB, filterable by type.
 
 ## Linux edition
 
-The same app runs on the Linux desktop (x86-64 and ARM64), published as the
-`spacesweep` snap:
+The same app runs on the Linux desktop (x86-64 and ARM64):
 
 <p>
   <img src="docs/screenshots/linux-home.png" width="235" alt="Linux home">
   <img src="docs/screenshots/linux-cache.png" width="235" alt="Linux cache and trash">
 </p>
-
-```bash
-sudo snap install spacesweep
-```
 
 - Duplicate, junk and large-file scans cover your Desktop, Documents,
   Downloads, Music, Pictures and Videos folders (localised names come from
@@ -86,12 +84,11 @@ sudo snap install spacesweep
   `~/.cache` by size, cleared one at a time or all at once (contents only),
   plus emptying the desktop trash.
 
-Or download the tarball for your machine from the
+Download the tarball for your machine from the
 [Releases](https://github.com/Dhiva-Labs/SpaceSweep/releases) page,
 `SpaceSweep-<version>-linux-x64.tar.gz` (x86-64) or
 `SpaceSweep-<version>-linux-arm64.tar.gz` (ARM64 / aarch64), extract it and run
-`./space_sweep`. It needs the GTK 3 runtime (`libgtk-3-0`). Outside the snap
-the app works on your real home folder directly.
+`./space_sweep`. It needs the GTK 3 runtime (`libgtk-3-0`).
 
 From the next release on, the Releases page also carries packages for other
 distributions, for x86-64 (`x86_64`) and ARM64 (`aarch64`), all made from the
@@ -118,18 +115,6 @@ starts the app there.
   tarball) is attached as `spacesweep-bin-<version>-aur.tar.gz`; it is not on
   the AUR yet.
 
-If the snap's file plugs aren't connected yet (they need a store grant to
-connect automatically), connect them once:
-
-```bash
-sudo snap connect spacesweep:dot-cache
-sudo snap connect spacesweep:trash
-sudo snap connect spacesweep:user-dirs
-```
-
-See [packaging/SNAP.md](packaging/SNAP.md) for how the snap is built and
-confined.
-
 ## About clearing other apps' caches
 
 Since Android 6, only system apps may wipe another app's internal cache
@@ -141,7 +126,18 @@ planted in another app, and the per-app flow measured 163 MB freed from Gboard.
 
 ## Safety
 
-Deletes are re-checked at the moment they happen:
+Deleted files go to the trash, with an **Undo** right after:
+
+- On Android 11 and newer, that is Android's own trash, which deletes them
+  after 30 days. Until then they still take up space; delete them under Junk
+  files, "Files in the trash", to free it sooner.
+- On Linux, it is the desktop trash your file manager shows.
+- Android 10 and older have no trash. There, deleting is final, and the app
+  says so before you confirm.
+- Thumbnail caches, which apps rebuild, and files already in the trash are
+  deleted at once.
+
+Every delete is re-checked at the moment it happens:
 
 - A duplicate group always keeps at least one copy, and nothing in the group
   is deleted unless that kept copy is still on disk unchanged.

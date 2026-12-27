@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../clean/trash.dart';
 import '../model/file_entry.dart';
 
 /// Folders below the storage root that hold other apps' private data.
@@ -78,6 +79,9 @@ Iterable<FileEntry> walkFiles(
     for (final entity in children) {
       final name = p.basename(entity.path);
       if (!includeHidden && name.startsWith('.')) continue;
+      // Android deletes these by itself, so one must never count as the copy
+      // of a file that is kept.
+      if (androidHoldingName.hasMatch(name)) continue;
       if (entity is Directory) {
         if (!isPrivatePath(root, entity.path)) stack.add(entity.path);
       } else if (entity is File) {

@@ -87,26 +87,16 @@ class _JunkBodyState extends State<_JunkBody> {
           if (i.kind == JunkKind.apk) i.path,
       ]);
     } catch (_) {
-      // Without package details installers are just not preselected.
+      // Without package details installers are just not marked as installed.
     }
     if (!mounted) return;
     setState(() {
       _items = items;
       _apks = apks;
-      _selected = {
-        for (final i in items)
-          if (_preselect(i)) i.path,
-      };
+      // Nothing is ticked until the user does it.
+      _selected = {};
     });
   }
-
-  /// Safe-by-default picks: regenerable caches, stale temp files, empty
-  /// folders and installers for apps that are already installed.
-  bool _preselect(JunkItem item) => switch (item.kind) {
-    JunkKind.thumbnails || JunkKind.temp || JunkKind.emptyFolder => true,
-    JunkKind.apk => _apks[item.path]?.isInstalled ?? false,
-    JunkKind.trashed => false,
-  };
 
   Iterable<JunkItem> get _selectedItems =>
       (_items ?? const <JunkItem>[]).where((i) => _selected.contains(i.path));
@@ -114,10 +104,25 @@ class _JunkBodyState extends State<_JunkBody> {
   Future<void> _delete() async {
     final items = _selectedItems.toList();
     final bytes = items.fold<int>(0, (sum, i) => sum + i.size);
-    final ok = await confirmDelete(context, count: items.length, bytes: bytes);
+    final trash = await widget.bridge.trash();
+    if (!mounted) return;
+    final forGood = items.where(
+      (i) => i.kind == JunkKind.trashed || i.kind == JunkKind.thumbnails,
+    );
+    final ok = await confirmDelete(
+      context,
+      count: items.length,
+      bytes: bytes,
+      trash: trash,
+      forGood: forGood.length,
+      forGoodBytes: forGood.fold(0, (sum, i) => sum + i.size),
+      emptyFolders: items.where((i) => i.kind == JunkKind.emptyFolder).length,
+    );
     if (!ok || !mounted) return;
     setState(() => _deleting = true);
-    final report = await Cleaner(widget.scope.base).deleteJunk(items);
+    final before = _items!;
+    final cleaner = Cleaner(widget.scope.base, trash: trash);
+    final report = await cleaner.deleteJunk(items);
     if (!mounted) return;
     final gone = report.deleted.toSet();
     setState(() {
@@ -125,7 +130,24 @@ class _JunkBodyState extends State<_JunkBody> {
       _items = _items!.where((i) => !gone.contains(i.path)).toList();
       _selected.removeAll(gone);
     });
-    await finishDelete(context, widget.bridge, report);
+    final after = _items;
+    await finishDelete(
+      context,
+      widget.bridge,
+      cleaner,
+      report,
+      onUndone: (restored) {
+        // After another scan or delete the list is no longer this one.
+        if (!mounted || !identical(_items, after)) return;
+        final stillGone = gone.difference(restored);
+        setState(
+          () => _items = [
+            for (final i in before)
+              if (!stillGone.contains(i.path)) i,
+          ],
+        );
+      },
+    );
   }
 
   @override
