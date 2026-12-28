@@ -3,7 +3,7 @@
 All notable changes to SpaceSweep are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.2.0] — 2026-12-28
 
 ### Changed
 
@@ -57,5 +57,6 @@ First release of the Linux desktop edition. The version in `pubspec.yaml` and
 First release: Android app with duplicate finder, app cache tools, junk
 cleaner and large-file finder.
 
+[1.2.0]: https://github.com/Dhiva-Labs/SpaceSweep/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Dhiva-Labs/SpaceSweep/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Dhiva-Labs/SpaceSweep/releases/tag/v1.0.0

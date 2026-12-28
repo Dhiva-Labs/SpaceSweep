@@ -14,7 +14,7 @@ Install a bundle from a release (the GNOME runtime comes from Flathub):
 
 ```sh
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./spacesweep-1.1.0-x86_64.flatpak
+flatpak install --user ./spacesweep-1.2.0-x86_64.flatpak
 flatpak run com.dhivalabs.space_sweep
 ```
 

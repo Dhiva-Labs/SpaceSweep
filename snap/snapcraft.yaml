@@ -12,7 +12,7 @@
 name: spacesweep
 title: SpaceSweep
 base: core22
-version: '1.1.0'
+version: '1.2.0'
 summary: Find duplicate files, clear app caches and empty the trash
 description: |
   SpaceSweep frees up disk space without guesswork. Everything runs on your
