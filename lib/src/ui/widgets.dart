@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../clean/cleaner.dart';
+import '../clean/trash.dart';
 import '../platform/storage_bridge.dart';
 import '../theme.dart';
 import '../util/file_kind.dart';
@@ -211,7 +212,7 @@ class SelectionBar extends StatelessWidget {
                       '${plural(count, noun)} selected',
                       style: text.titleSmall,
                     ),
-                    Text('Frees ${formatBytes(bytes)}', style: text.bodySmall),
+                    Text(formatBytes(bytes), style: text.bodySmall),
                   ],
                 ),
               ),
@@ -237,21 +238,53 @@ class SelectionBar extends StatelessWidget {
   }
 }
 
+/// Asks before deleting [count] items of [bytes] in all.
+///
+/// With a [trash] they are moved there, except for [forGoodBytes] in
+/// [forGood] items that are deleted at once and [emptyFolders] that are just
+/// removed; without one, everything is deleted at once.
 Future<bool> confirmDelete(
   BuildContext context, {
   required int count,
   required int bytes,
+  required Trash? trash,
+  int forGood = 0,
+  int forGoodBytes = 0,
+  int emptyFolders = 0,
   String noun = 'item',
   String? note,
 }) async {
+  final moved = trash == null ? 0 : count - forGood - emptyFolders;
+  final onlyFolders = count == emptyFolders;
+  final toTrash = moved > 0;
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      icon: const Icon(Icons.delete_forever_outlined),
-      title: Text('Delete ${plural(count, noun)}?'),
+      icon: Icon(
+        toTrash || onlyFolders
+            ? Icons.delete_outline
+            : Icons.delete_forever_outlined,
+      ),
+      title: Text(
+        toTrash
+            ? 'Move ${plural(moved, noun)} to the trash?'
+            : onlyFolders
+            ? 'Remove ${plural(count, 'empty folder')}?'
+            : 'Delete ${plural(count, noun)} for good?',
+      ),
       content: Text(
         [
-          'This frees ${formatBytes(bytes)}. Deleted files can\'t be recovered.',
+          if (toTrash || onlyFolders) ...[
+            if (toTrash) trash!.note,
+            if (forGood > 0)
+              '${plural(forGood, 'more $noun', 'more ${noun}s')} '
+                  '(${formatBytes(forGoodBytes)}) will be deleted for good: '
+                  'thumbnail caches, or files already in the trash.',
+          ] else
+            'This frees ${formatBytes(bytes)}. '
+                'Deleted files can\'t be recovered.',
+          if (emptyFolders > 0)
+            'Empty folders are removed. Undo makes them again.',
           ?note,
         ].join('\n\n'),
       ),
@@ -266,7 +299,13 @@ Future<bool> confirmDelete(
             backgroundColor: Theme.of(context).colorScheme.error,
             foregroundColor: Theme.of(context).colorScheme.onError,
           ),
-          child: const Text('Delete'),
+          child: Text(
+            toTrash
+                ? 'Move to trash'
+                : onlyFolders
+                ? 'Remove'
+                : 'Delete for good',
+          ),
         ),
       ],
     ),
@@ -274,63 +313,112 @@ Future<bool> confirmDelete(
   return ok ?? false;
 }
 
-/// Runs the media scan for deleted paths and reports the outcome.
+/// Tells the media store what changed and shows the outcome of a delete, with
+/// a way back when there is one. [onUndone] gets the paths that are back.
 Future<void> finishDelete(
   BuildContext context,
   StorageBridge bridge,
-  DeleteReport report,
-) async {
-  try {
-    await bridge.mediaScan(report.deleted);
-  } catch (_) {
-    // Galleries catch up on their own; the files are gone either way.
+  Cleaner cleaner,
+  DeleteReport report, {
+  required void Function(Set<String> restored) onUndone,
+}) async {
+  Future<void> rescan(Iterable<String> paths) async {
+    try {
+      await bridge.mediaScan(paths.toList());
+    } catch (_) {
+      // Galleries catch up on their own; the files have moved either way.
+    }
   }
+
+  final moved = [for (final t in report.trashed) t.current];
+  await rescan([...report.deleted, ...moved]);
   if (!context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   final skipped = report.skipped.length;
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        [
-          'Deleted ${plural(report.deleted.length, 'item')} · freed ${formatBytes(report.freedBytes)}',
-          if (skipped > 0) '$skipped skipped',
-        ].join(' · '),
-      ),
-      action: skipped == 0
-          ? null
-          : SnackBarAction(
-              label: 'Details',
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Skipped'),
-                  content: SizedBox(
-                    width: double.maxFinite,
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final s in report.skipped)
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(s.path.split('/').last),
-                            subtitle: Text(s.reason),
-                          ),
-                      ],
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('OK'),
-                    ),
-                  ],
-                ),
+  final gone = report.deleted.length - report.trashed.length;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: Duration(seconds: report.canUndo ? 10 : 4),
+        // With an action a snack bar would otherwise stay until dismissed.
+        persist: false,
+        content: Row(
+          children: [
+            Expanded(
+              child: Text(
+                [
+                  if (report.trashed.isNotEmpty)
+                    'Moved ${plural(report.trashed.length, 'file')} to the '
+                        'trash (${formatBytes(report.trashedBytes)})',
+                  if (gone > 0 || report.trashed.isEmpty)
+                    'Deleted ${plural(gone, 'item')} · '
+                        'freed ${formatBytes(report.freedBytes)}',
+                  if (skipped > 0) '$skipped skipped',
+                ].join(' · '),
               ),
             ),
-    ),
-  );
+            if (skipped > 0)
+              TextButton(
+                onPressed: () => _showSkipped(context, report.skipped),
+                child: const Text('Details'),
+              ),
+          ],
+        ),
+        action: !report.canUndo
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () async {
+                  final undone = await cleaner.undo(report);
+                  await rescan([...undone.restored, ...moved]);
+                  if (!context.mounted) return;
+                  onUndone(undone.restored.toSet());
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        [
+                          'Restored ${plural(undone.restored.length, 'item')}',
+                          if (undone.failed.isNotEmpty)
+                            '${undone.failed.length} could not be put back',
+                        ].join(' · '),
+                      ),
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
 }
+
+Future<void> _showSkipped(BuildContext context, List<SkippedItem> skipped) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Skipped'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final s in skipped)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.path.split('/').last),
+                  subtitle: Text(s.reason),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
 
 /// Shows [child] (a full screen) only once all-files access is granted,
 /// re-checking when the user comes back from the system settings screen.

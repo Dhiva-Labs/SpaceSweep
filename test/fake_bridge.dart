@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:space_sweep/src/clean/trash.dart';
 import 'package:space_sweep/src/platform/storage_bridge.dart';
 
 class FakeBridge implements StorageBridge {
@@ -8,6 +9,7 @@ class FakeBridge implements StorageBridge {
   final String root;
   var allFiles = true;
   var usage = true;
+  Trash? bin = AndroidTrash();
   var apps = <AppCacheInfo>[];
   final scanned = <String>[];
   final opened = <String>[];
@@ -21,6 +23,9 @@ class FakeBridge implements StorageBridge {
 
   @override
   Future<int> sdkInt() async => 35;
+
+  @override
+  Future<Trash?> trash() async => bin;
 
   @override
   // Like the real bridge, the breakdown needs usage access.

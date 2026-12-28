@@ -35,6 +35,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> selectAllButOldest(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Selection'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select all but the oldest copy'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('home shows storage use and the four tools', (tester) async {
     usePhone(tester);
     await tester.pumpWidget(SpaceSweepApp(bridge: bridge));
@@ -121,7 +128,10 @@ void main() {
 
     expect(find.text('100 KB can be freed'), findsOneWidget);
     expect(find.text('3 copies · 50 KB each'), findsOneWidget);
-    // Oldest copy is kept by default.
+    // Nothing is ticked by itself: every copy is kept until the user acts.
+    expect(find.text('Keep'), findsNWidgets(3));
+    expect(find.text('0 files selected'), findsOneWidget);
+    await selectAllButOldest(tester);
     expect(find.text('Keep'), findsOneWidget);
     expect(find.text('2 files selected'), findsOneWidget);
 
@@ -133,21 +143,58 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete 2 duplicates?'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Delete'),
-      ),
-    );
+    expect(find.text('Move 2 duplicates to the trash?'), findsOneWidget);
+    await tester.tap(find.text('Move to trash'));
     await settleIo(tester, () => bridge.scanned.isNotEmpty);
 
     expect(File(tree.path('DCIM/Camera/song.mp3')).existsSync(), isTrue);
     expect(File(tree.path('Download/song (1).mp3')).existsSync(), isFalse);
     expect(File(tree.path('Music/song.mp3')).existsSync(), isFalse);
     expect(File(tree.path('Music/other.mp3')).existsSync(), isTrue);
-    expect(bridge.scanned, hasLength(2));
+    // The two old places and the two in the trash.
+    expect(bridge.scanned, hasLength(4));
     expect(find.text('No duplicates found'), findsOneWidget);
+    expect(find.text('Moved 2 files to the trash (100 KB)'), findsOneWidget);
+
+    bridge.scanned.clear();
+    await tester.tap(find.text('Undo'));
+    await settleIo(
+      tester,
+      () => find.text('Restored 2 items').evaluate().isNotEmpty,
+    );
+    expect(File(tree.path('Download/song (1).mp3')).existsSync(), isTrue);
+    expect(File(tree.path('Music/song.mp3')).existsSync(), isTrue);
+    expect(find.text('3 copies · 50 KB each'), findsOneWidget);
+    expect(find.text('0 files selected'), findsOneWidget);
+  });
+
+  testWidgets('without a trash the dialog says that deleting is final', (
+    tester,
+  ) async {
+    bridge.bin = null; // Android 10 and older.
+    tree.file('a.mp3', bytesOf(50 * 1000, 1), modified: DateTime(2021));
+    tree.file('Download/a.mp3', bytesOf(50 * 1000, 1));
+
+    usePhone(tester);
+    await tester.pumpWidget(SpaceSweepApp(bridge: bridge));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Scan for duplicates'));
+    await settleIo(
+      tester,
+      () => find.textContaining('can be freed').evaluate().isNotEmpty,
+    );
+    await selectAllButOldest(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete 1 duplicate for good?'), findsOneWidget);
+    expect(find.textContaining("can't be recovered"), findsOneWidget);
+    await tester.tap(find.text('Delete for good'));
+    await settleIo(tester, () => bridge.scanned.isNotEmpty);
+    expect(File(tree.path('Download/a.mp3')).existsSync(), isFalse);
+    expect(File(tree.path('a.mp3')).existsSync(), isTrue);
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('deleting with a filter only touches the visible groups', (
@@ -168,6 +215,7 @@ void main() {
       tester,
       () => find.textContaining('can be freed').evaluate().isNotEmpty,
     );
+    await selectAllButOldest(tester);
     expect(find.text('2 files selected'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'Videos'));
@@ -176,12 +224,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Delete'),
-      ),
-    );
+    await tester.tap(find.text('Move to trash'));
     await settleIo(tester, () => bridge.scanned.isNotEmpty);
 
     expect(File(tree.path('Download/clip.mp4')).existsSync(), isFalse);
@@ -246,13 +289,15 @@ void main() {
     expect(find.text('Android cleared 5 MB of cached files'), findsOneWidget);
   });
 
-  testWidgets('junk screen preselects safe junk only', (tester) async {
+  testWidgets('junk screen ticks nothing by itself', (tester) async {
     final old = DateTime.now().subtract(const Duration(days: 5));
     tree.file('DCIM/.thumbnails/a.jpg', bytesOf(3000, 1));
     tree.file('Download/setup.apk', bytesOf(1000, 1));
     tree.file('Download/x.tmp', bytesOf(500, 1), modified: old);
     tree.file('Pictures/.trashed-1-x.jpg', bytesOf(800, 1));
     tree.file('Pictures/keep.jpg', bytesOf(800, 2));
+    tree.file('Download/old.log', bytesOf(0, 1), modified: old);
+    tree.dir('Leftover');
 
     usePhone(tester);
     await tester.pumpWidget(SpaceSweepApp(bridge: bridge));
@@ -264,8 +309,15 @@ void main() {
     );
 
     expect(find.text('5.3 KB of junk'), findsOneWidget);
-    // Thumbnails + temp; the unknown APK and trashed media wait for the user.
-    expect(find.text('2 items selected'), findsOneWidget);
-    expect(find.text('Frees 3.5 KB'), findsOneWidget);
+    expect(find.text('0 items selected'), findsOneWidget);
+    for (final box in tester.widgetList<Checkbox>(find.byType(Checkbox))) {
+      expect(box.value, isFalse);
+    }
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete'))
+          .onPressed,
+      isNull,
+    );
   });
 }

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import '../clean/trash.dart';
 import 'storage_bridge.dart';
 
 /// Desktop Linux. The home folder stands in for shared storage, file access
@@ -60,6 +61,12 @@ class LinuxStorageBridge implements StorageBridge {
 
   @override
   Future<int> sdkInt() async => 0;
+
+  @override
+  Future<Trash?> trash() async {
+    final trash = DesktopTrash(trashDir);
+    return await trash.usable() ? trash : null;
+  }
 
   @override
   Future<StorageInfo> storageInfo() async {

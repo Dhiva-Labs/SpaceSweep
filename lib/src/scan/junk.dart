@@ -15,7 +15,7 @@ enum JunkKind {
   /// Temporary, partial-download and log files untouched for a day.
   temp,
 
-  /// Media moved to the system trash (`.trashed-*`), deleted for good
+  /// Files moved to the system trash (`.trashed-*`), deleted for good
   /// after 30 days anyway.
   trashed,
 
@@ -27,7 +27,7 @@ String junkLabel(JunkKind kind) => switch (kind) {
   JunkKind.thumbnails => 'Thumbnail caches',
   JunkKind.apk => 'Installer files (APK)',
   JunkKind.temp => 'Temporary & log files',
-  JunkKind.trashed => 'Media in the trash',
+  JunkKind.trashed => 'Files in the trash',
   JunkKind.emptyFolder => 'Empty folders',
 };
 
@@ -39,7 +39,7 @@ String junkDescription(JunkKind kind) => switch (kind) {
   JunkKind.temp =>
     'Leftover temp files, broken downloads and logs older than a day.',
   JunkKind.trashed =>
-    'Photos and videos waiting in the trash. Deleting them can\'t be undone.',
+    'Files waiting in the trash. Deleting them here can\'t be undone.',
   JunkKind.emptyFolder => 'Folders that contain nothing.',
 };
 

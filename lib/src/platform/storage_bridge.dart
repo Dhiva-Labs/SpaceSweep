@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../clean/trash.dart';
+
 class StorageInfo {
   const StorageInfo({
     required this.totalBytes,
@@ -80,6 +82,10 @@ abstract class StorageBridge {
   Future<List<String>> scanRoots();
 
   Future<int> sdkInt();
+
+  /// Where deleted files go, or null when there is no trash and deleting is
+  /// final.
+  Future<Trash?> trash();
   Future<StorageInfo> storageInfo();
 
   /// All-files access (Android 11+) or the legacy storage permission.
@@ -134,6 +140,10 @@ class MethodChannelStorageBridge implements StorageBridge {
 
   @override
   Future<int> sdkInt() => _call('sdkInt');
+
+  @override
+  Future<Trash?> trash() async =>
+      await sdkInt() >= AndroidTrash.minSdk ? AndroidTrash() : null;
 
   @override
   Future<StorageInfo> storageInfo() async {

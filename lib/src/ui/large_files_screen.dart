@@ -104,15 +104,20 @@ class _LargeFilesBodyState extends State<_LargeFilesBody> {
   Future<void> _delete() async {
     final files = _selectedFiles.toList();
     final bytes = files.fold<int>(0, (sum, f) => sum + f.size);
+    final trash = await widget.bridge.trash();
+    if (!mounted) return;
     final ok = await confirmDelete(
       context,
       count: files.length,
       bytes: bytes,
+      trash: trash,
       noun: 'file',
     );
     if (!ok || !mounted) return;
     setState(() => _deleting = true);
-    final report = await Cleaner(widget.scope.base).deleteFiles(files);
+    final before = _files!;
+    final cleaner = Cleaner(widget.scope.base, trash: trash);
+    final report = await cleaner.deleteFiles(files);
     if (!mounted) return;
     final gone = report.deleted.toSet();
     setState(() {
@@ -120,7 +125,24 @@ class _LargeFilesBodyState extends State<_LargeFilesBody> {
       _files = _files!.where((f) => !gone.contains(f.path)).toList();
       _selected.removeAll(gone);
     });
-    await finishDelete(context, widget.bridge, report);
+    final after = _files;
+    await finishDelete(
+      context,
+      widget.bridge,
+      cleaner,
+      report,
+      onUndone: (restored) {
+        // After another scan or delete the list is no longer this one.
+        if (!mounted || !identical(_files, after)) return;
+        final stillGone = gone.difference(restored);
+        setState(
+          () => _files = [
+            for (final f in before)
+              if (!stillGone.contains(f.path)) f,
+          ],
+        );
+      },
+    );
   }
 
   @override

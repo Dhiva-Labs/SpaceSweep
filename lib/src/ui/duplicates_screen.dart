@@ -53,7 +53,6 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
   FileKind? _filter;
   var _minSize = 10 * 1000;
   var _includeHidden = false;
-  var _rule = KeepRule.oldest;
   var _deleting = false;
 
   @override
@@ -86,7 +85,8 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
       if (!mounted) return;
       setState(() {
         _groups = groups;
-        _selected = autoSelect(groups, _rule);
+        // Nothing is ticked until the user does it, here or in the menu.
+        _selected = {};
         _filter = null;
         _phase = _Phase.results;
       });
@@ -131,17 +131,18 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
     });
   }
 
-  void _applyRule(KeepRule rule) => setState(() {
-    _rule = rule;
-    _selected = autoSelect(_groups, rule);
-  });
+  void _applyRule(KeepRule rule) =>
+      setState(() => _selected = autoSelect(_groups, rule));
 
   Future<void> _delete() async {
     final count = _selectedVisible.length;
+    final trash = await widget.bridge.trash();
+    if (!mounted) return;
     final ok = await confirmDelete(
       context,
       count: count,
       bytes: _selectedBytes,
+      trash: trash,
       noun: 'duplicate',
       note: 'One copy of every file is always kept.',
     );
@@ -150,9 +151,11 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
     // Only the groups on screen, and only their picks: a filter must never
     // let a delete reach files the user can't see.
     final visible = _visible;
-    final report = await Cleaner(
-      widget.scope.base,
-    ).deleteDuplicates(visible, {for (final f in _selectedVisible) f.path});
+    final before = _groups;
+    final cleaner = Cleaner(widget.scope.base, trash: trash);
+    final report = await cleaner.deleteDuplicates(visible, {
+      for (final f in _selectedVisible) f.path,
+    });
     if (!mounted) return;
     final gone = report.deleted.toSet();
     setState(() {
@@ -170,7 +173,26 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
       };
       _selected = _selected.intersection(remaining);
     });
-    await finishDelete(context, widget.bridge, report);
+    final after = _groups;
+    await finishDelete(
+      context,
+      widget.bridge,
+      cleaner,
+      report,
+      onUndone: (restored) {
+        // After another scan or delete the list is no longer this one.
+        if (!mounted || !identical(_groups, after)) return;
+        final stillGone = gone.difference(restored);
+        setState(() {
+          _groups = [
+            for (final g in before)
+              if (g.without(stillGone) case final left
+                  when left.files.length > 1)
+                left,
+          ];
+        });
+      },
+    );
   }
 
   @override
@@ -193,15 +215,11 @@ class _DuplicatesBodyState extends State<_DuplicatesBody> {
                   : setState(() => _selected.clear()),
               itemBuilder: (_) => [
                 for (final (rule, label) in [
-                  (KeepRule.oldest, 'Keep the oldest copy'),
-                  (KeepRule.newest, 'Keep the newest copy'),
-                  (KeepRule.shortestPath, 'Keep the shortest path'),
+                  (KeepRule.oldest, 'Select all but the oldest copy'),
+                  (KeepRule.newest, 'Select all but the newest copy'),
+                  (KeepRule.shortestPath, 'Select all but the shortest path'),
                 ])
-                  CheckedPopupMenuItem(
-                    value: rule,
-                    checked: _rule == rule,
-                    child: Text(label),
-                  ),
+                  PopupMenuItem(value: rule, child: Text(label)),
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'none', child: Text('Select none')),
               ],
